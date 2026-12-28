@@ -695,7 +695,7 @@ void axp_battery_temp_check(int battery_status)
 	}
 }
 
-#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_RGP35_NV3051)
+#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_A133_HANDHELD)
 static const char * const charge_bmp_names[] = {
 	"battery_0.bmp", "battery_1.bmp", "battery_2.bmp",
 	"battery_3.bmp", "battery_4.bmp", "battery_5.bmp",
@@ -832,7 +832,7 @@ int axp_battery_status_handle(void)
 		case STARTUP_CHARGER:
 			if (gd->chargemode == 1) {
 				pr_msg("start up to charge mode\n");
-#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_RGP35_NV3051)
+#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_A133_HANDHELD)
 				sunxi_uboot_charge_loop();
 				gd->chargemode = 0;
 #else

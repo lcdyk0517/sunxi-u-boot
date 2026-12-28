@@ -645,7 +645,7 @@ void board_bootlogo_display(void)
 #endif
 
 #if defined(CONFIG_CMD_SUNXI_BMP)
-#ifdef CONFIG_LCD_SUPPORT_RGP35_NV3051
+#ifdef CONFIG_LCD_SUPPORT_A133_HANDHELD
 	sunxi_bmp_display("logo.bmp");
 #else
 	sunxi_bmp_display("bootlogo.bmp");

@@ -97,6 +97,13 @@ config LCD_SUPPORT_ST7796S
 	---help---
 		If you want to support ST7796S panel for display driver, select it.
 
+config LCD_SUPPORT_A133_HANDHELD
+	bool
+	default y if LCD_SUPPORT_RGP35_NV3051 || LCD_SUPPORT_JD9168
+
+config LCD_SUPPORT_JD9168
+	bool "TrimUI Brick JD9168 DSI panel"
+
 config LCD_SUPPORT_RGP35_NV3051
 	bool "Powkiddy V20 RGP35 NV3051 DSI panel"
 

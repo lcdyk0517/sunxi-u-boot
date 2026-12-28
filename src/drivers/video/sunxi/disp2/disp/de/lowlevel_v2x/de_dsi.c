@@ -398,7 +398,7 @@ static int dsi_wait_for_idle(u32 sel)
 	return 0;
 }
 
-#ifdef CONFIG_LCD_SUPPORT_RGP35_NV3051
+#ifdef CONFIG_LCD_SUPPORT_A133_HANDHELD
 s32 dsi_turn_on_peripheral_command(u32 sel)
 {
 	if (dsi_wait_for_idle(sel))
