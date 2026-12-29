@@ -20,6 +20,9 @@ struct sunxi_lcd_drv g_lcd_drv;
 
 __lcd_panel_t* panel_array[] = {
 	&default_panel,
+#ifdef CONFIG_LCD_SUPPORT_OTM1289A
+	&otm1289a_panel,
+#endif
 #ifdef CONFIG_LCD_SUPPORT_JD9168
 	&jd9168_panel,
 #endif
