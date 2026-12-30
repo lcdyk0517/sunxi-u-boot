@@ -816,7 +816,7 @@ int axp_battery_status_handle(void)
 		if (dcin_exist) {
 			sunxi_bat_low_vol_handle();
 		} else {
-			axp_show_bmp("bat\\bat0.bmp", 1);
+			axp_show_bmp("battery_lowest.bmp", 1);
 			tick_printf("battery ratio or vol is low ,to be shutdown\n");
 			mdelay(3000);
 			sunxi_board_shutdown_charge();
