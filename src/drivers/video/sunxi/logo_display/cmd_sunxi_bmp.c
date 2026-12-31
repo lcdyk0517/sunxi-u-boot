@@ -39,6 +39,52 @@ int sunxi_advert_logo_load(char *fatname, char *filename);
 int disp_fat_load(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]);
 
 DECLARE_GLOBAL_DATA_PTR;
+
+/* Keep the control DT settings across the switch to the kernel FDT. */
+static char uboot_logo[32] = "bootlogo.bmp";
+static char kernel_logo[32] = "bootlogo.bmp";
+/* The partition helper uses 16 bytes including the optional _a/_b suffix. */
+static char logo_partition[14];
+
+static void read_logo_property(int node, const char *key, char *dst, size_t size)
+{
+	int len;
+	const char *value = fdt_stringlist_get(working_fdt, node, key, 0, &len);
+
+	if (!value || len <= 0 || (size_t)len >= size)
+		return;
+	memcpy(dst, value, len + 1);
+}
+
+void sunxi_bmp_read_config(void)
+{
+	int node = fdt_path_offset(working_fdt, "/soc/disp");
+
+	if (node < 0)
+		return;
+	read_logo_property(node, "logo,uboot", uboot_logo, sizeof(uboot_logo));
+	read_logo_property(node, "logo,kernel", kernel_logo, sizeof(kernel_logo));
+	read_logo_property(node, "logo,partition", logo_partition,
+			   sizeof(logo_partition));
+}
+
+static int logo_partno(void)
+{
+	int partno;
+
+	if (logo_partition[0])
+		return sunxi_partition_get_partno_byname(logo_partition);
+	partno = sunxi_partition_get_partno_byname("bootloader");
+	if (partno < 0)
+		partno = sunxi_partition_get_partno_byname("boot-resource");
+	return partno;
+}
+
+int sunxi_bmp_display_uboot_logo(void)
+{
+	return sunxi_bmp_display(uboot_logo);
+}
+
 /*
  * Allocate and decompress a BMP image using gunzip().
  *
@@ -71,16 +117,9 @@ static int do_sunxi_bmp_info(cmd_tbl_t *cmdtp, int flag, int argc,
 		memcpy(load_addr, argv[1], strlen(argv[1]));
 		memset(filename, 0, 32);
 		memcpy(filename, argv[2], strlen(argv[2]));
-		partno =
-		    sunxi_partition_get_partno_byname("bootloader"); /*android*/
-		if (partno < 0) {
-			partno = sunxi_partition_get_partno_byname(
-			    "boot-resource"); /*linux*/
-			if (partno < 0) {
-				printf("Get bootloader and boot-resource partition number fail!\n");
-				return -1;
-			}
-		}
+		partno = logo_partno();
+		if (partno < 0)
+			return -1;
 		snprintf(part_info, 16, "0:%x", partno);
 		if (disp_fat_load(0, 0, 5, bmp_argv)) {
 			printf("sunxi bmp info error : unable to open bmp file %s\n",
@@ -119,16 +158,9 @@ static int do_sunxi_bmp_display(cmd_tbl_t *cmdtp, int flag, int argc,
 		memcpy(load_addr, argv[1], 9);
 		memset(filename, 0, 32);
 		memcpy(filename, argv[2], strlen(argv[2]));
-		partno =
-		    sunxi_partition_get_partno_byname("bootloader"); /*android*/
-		if (partno < 0) {
-			partno = sunxi_partition_get_partno_byname(
-			    "boot-resource"); /*linux*/
-			if (partno < 0) {
-				printf("Get bootloader and boot-resource partition number fail!\n");
-				return -1;
-			}
-		}
+		partno = logo_partno();
+		if (partno < 0)
+			return -1;
 		snprintf(part_info, 16, "0:%x", partno);
 		if (disp_fat_load(0, 0, 5, bmp_argv)) {
 			printf("sunxi bmp info error : unable to open bmp file %s\n",
@@ -307,21 +339,9 @@ int sunxi_bmp_display(char *name)
 		pr_error("sunxi bmp: alloc buffer for %s fail\n", name);
 		goto out;
 	}
-#ifdef CONFIG_LCD_SUPPORT_A133_HANDHELD
-	partno = sunxi_partition_get_partno_byname("boot");
+	partno = logo_partno();
 	if (partno < 0)
 		goto free1;
-#else
-	partno = sunxi_partition_get_partno_byname("bootloader"); /*android*/
-	if (partno < 0) {
-		partno = sunxi_partition_get_partno_byname(
-		    "boot-resource"); /*linux*/
-		if (partno < 0) {
-			pr_error("Get bootloader and boot-resource partition number fail!\n");
-			goto free1;
-		}
-	}
-#endif
 	snprintf(part_info, 16, "0:%x", partno);
 	strncpy(bmp_name, name, sizeof(bmp_name));
 	snprintf(size, 16, "%lx", (ulong)sizeof(struct bmp_header));
@@ -548,11 +568,7 @@ int sunxi_bmp_decode_from_compress(unsigned char *dst_buf,
 
 int do_sunxi_logo(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
-#ifdef CONFIG_LCD_SUPPORT_A133_HANDHELD
-	return sunxi_bmp_display("logo_kernel.bmp");
-#else
-	return sunxi_bmp_display("bootlogo.bmp");
-#endif
+	return sunxi_bmp_display(kernel_logo);
 }
 
 U_BOOT_CMD(

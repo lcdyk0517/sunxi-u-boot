@@ -16,6 +16,8 @@
 
 #if defined(CONFIG_AW_DRM)
 #include <drm/drm_logo.h>
+#elif defined(CONFIG_CMD_SUNXI_BMP)
+#include <sunxi_bmp.h>
 #endif
 /*
  * Global data (for the gd->bd)
@@ -257,7 +259,7 @@ int axp_set_dcdc_mode(void)
 		pname = fdt_string(working_fdt, fdt32_to_cpu(prop->nameoff));
 		pdata = (const int *)prop->data;
 		mode = fdt32_to_cpu(pdata[0]);
-		if (strstr(pname, "mode") == NULL) {
+		if (strstr(pname, "mode") == NULL || !strcmp(pname, "charge_mode")) {
 			continue;
 		}
 
@@ -695,7 +697,21 @@ void axp_battery_temp_check(int battery_status)
 	}
 }
 
-#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_A133_HANDHELD)
+static int charge_setting(const char *name, int fallback)
+{
+	int node = fdt_path_offset(working_fdt, FDT_PATH_POWER_SPLY);
+	const fdt32_t *cell;
+	int len;
+
+	if (node < 0)
+		return fallback;
+	cell = fdt_getprop(working_fdt, node, name, &len);
+	if (!cell || len != sizeof(*cell))
+		return fallback;
+	return fdt32_to_cpu(*cell);
+}
+
+#if defined(CONFIG_AW_DRM) || defined(CONFIG_CMD_SUNXI_BMP)
 static const char * const charge_bmp_names[] = {
 	"battery_0.bmp", "battery_1.bmp", "battery_2.bmp",
 	"battery_3.bmp", "battery_4.bmp", "battery_5.bmp",
@@ -776,7 +792,11 @@ static int sunxi_uboot_charge_loop(void)
 		key = pmu_get_key_irq();
 		if (key > 0) {
 			pr_msg("power key pressed, exit charge mode\n");
-			axp_show_bmp("logo.bmp", 1);
+#ifdef CONFIG_AW_DRM
+			sunxi_show_logo();
+#else
+			sunxi_bmp_display_uboot_logo();
+#endif
 			return 0;
 		}
 
@@ -795,7 +815,7 @@ int axp_battery_status_handle(void)
 	int battery_status, charge_mode_sets, dcin_exist;
 	int charge_mode_update = 0;
 
-	script_parser_fetch(FDT_PATH_POWER_SPLY, "charge_mode", &charge_mode_sets, 1);
+	charge_mode_sets = charge_setting("charge_mode", STARTUP_CHARGER);
 
 #ifdef CONFIG_AXP_LATE_INFO
 	battery_status = axp_get_battery_status();
@@ -832,13 +852,14 @@ int axp_battery_status_handle(void)
 		case STARTUP_CHARGER:
 			if (gd->chargemode == 1) {
 				pr_msg("start up to charge mode\n");
-#if defined(CONFIG_AW_DRM) || defined(CONFIG_LCD_SUPPORT_A133_HANDHELD)
-				sunxi_uboot_charge_loop();
-				gd->chargemode = 0;
-#else
+#if defined(CONFIG_AW_DRM) || defined(CONFIG_CMD_SUNXI_BMP)
+				if (charge_setting("u-boot,charge-animation", 0) == 1) {
+					sunxi_uboot_charge_loop();
+					break;
+				}
+#endif
 				axp_show_bmp("battery_0.bmp", 1);
 				charge_mode_update = 1;
-#endif
 			}
 			break;
 		default:

@@ -1,0 +1,51 @@
+Sunxi boot logos and charger display
+===================================
+
+U-Boot reads these properties from its control tree. On boards using
+OF_BOARD this is the DTB in the boot package (handoff.dts). On boards
+using OF_SEPARATE it is the control DTB built into U-Boot. Update the
+control tree and binary together. The Linux board.dtb needs no changes.
+
+Boot GUI
+--------
+
+The /soc/disp node accepts three optional strings. The names are copied
+before displaying the first frame so the logo command can use them even
+after the working FDT changes.
+
+  logo,partition  FAT partition label, up to 13 bytes. If absent, look
+                  for bootloader and then boot-resource.
+  logo,uboot      First BMP, also shown on leaving charger mode by key.
+  logo,kernel     BMP shown by the logo command before booti.
+
+Each filename defaults to bootlogo.bmp and may contain up to 31 bytes.
+Empty or overlong values retain their defaults.
+
+  disp@06000000 {
+          logo,partition = "boot";
+          logo,uboot = "logo.bmp";
+          logo,kernel = "logo_kernel.bmp";
+  };
+
+AW DRM
+------
+
+Set logo,uboot and logo,kernel on the active sunxi-drm/route child.
+DRM keeps the two names per route and draws the kernel logo at handoff.
+It searches boot, bootloader and boot-resource in that order.
+
+Charger display
+---------------
+
+The /soc/power_sply node uses single-cell values for both backends.
+The existing charge_mode selects immediate boot (0), charger mode
+(1, default) or the power-key path (2). When the PMIC reports charger
+startup, charge_mode is 1 and the battery has enough charge, setting
+u-boot,charge-animation to 1 runs the animation in U-Boot. A missing
+or zero value keeps the single battery_0.bmp frame and passes charger
+mode to the system. The low-battery shutdown path is independent.
+
+  power_sply {
+          charge_mode = <1>;
+          u-boot,charge-animation = <1>;
+  };

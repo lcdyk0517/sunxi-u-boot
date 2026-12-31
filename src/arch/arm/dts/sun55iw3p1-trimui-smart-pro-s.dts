@@ -205,6 +205,8 @@
 
 		power_sply@4500000c {
 			device_type = "power_sply";
+			charge_mode = <1>;
+			u-boot,charge-animation = <1>;
 			bldo1_vol = <0x708>;
 			bldo2_vol = <0xf4948>;
 			cldo4_vol = <0x10d5c4>;

@@ -29,6 +29,8 @@ typedef struct {
 extern int sunxi_bmp_decode(unsigned long addr, sunxi_bmp_store_t *bmp_info);
 extern int sunxi_bmp_dipslay_screen(sunxi_bmp_store_t bmp_info);
 extern int sunxi_bmp_display_mem(unsigned char *source, sunxi_bmp_store_t *bmp_info);
+void sunxi_bmp_read_config(void);
+int sunxi_bmp_display_uboot_logo(void);
 extern int show_bmp_on_fb(char *bmp_head_addr, unsigned int fb_id);
 extern int sunxi_partition_get_partno_byname(const char *part_name);
 extern int sunxi_advert_display(char *fatname, char *filename);

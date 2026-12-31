@@ -622,6 +622,9 @@ void sunxi_early_logo_display(void)
 
 void board_bootlogo_display(void)
 {
+#ifdef CONFIG_CMD_SUNXI_BMP
+	sunxi_bmp_read_config();
+#endif
 	if (gd->boot_logo_addr) {
 		return;
 	}
@@ -645,11 +648,7 @@ void board_bootlogo_display(void)
 #endif
 
 #if defined(CONFIG_CMD_SUNXI_BMP)
-#ifdef CONFIG_LCD_SUPPORT_A133_HANDHELD
-	sunxi_bmp_display("logo.bmp");
-#else
-	sunxi_bmp_display("bootlogo.bmp");
-#endif
+	sunxi_bmp_display_uboot_logo();
 #elif defined(CONFIG_CMD_SUNXI_JPEG)
 	sunxi_jpeg_display("bootlogo.jpg");
 #endif
