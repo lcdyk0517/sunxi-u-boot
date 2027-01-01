@@ -1,11 +1,11 @@
 if ARCH_SUNXI
-config CERES_B7_SD
-	bool "Diium D40MAX removable SD boot"
+config SUNXI_READ_ONLY_SD_BOOT
+	bool "Require control DT policy for read-only SD boot"
 	help
-	  Only access controller 0, with writes disabled. The OS is loaded
-	  from the BOOT partition and initializes its panel and peripherals.
-
-
+	  Accept only a normal boot from removable SD. Validate /config/sd-boot
+	  before allowing access to storage and load Linux directly from FAT.
+	  A missing or invalid policy stops boot. Requires the legacy Sunxi
+	  MMC driver, OF_BOARD, CMD_FAT and CMD_BOOTI.
 
 config IDENT_STRING
 	default " Allwinner Technology"

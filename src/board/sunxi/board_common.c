@@ -776,6 +776,14 @@ int board_late_init(void)
 		sunxi_arisc_probe();
 #endif
 #endif
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+		/* Keep SCP startup and battery protection. Do not run the
+		 * Android update, recovery or persistent bootcmd handlers. */
+#if defined(CONFIG_SUNXI_POWER) && defined(CONFIG_SUNXI_BMU)
+		axp_battery_status_handle();
+#endif
+		return 0;
+#endif
 #ifdef CONFIG_SUNXI_OTA_TURNNING
 		update_boot0_head_for_ota();
 #endif

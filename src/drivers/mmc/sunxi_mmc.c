@@ -18,6 +18,7 @@
 #include <asm/arch/cpu.h>
 #include <asm/arch/gpio.h>
 #include <private_uboot.h>
+#include <sunxi_sd_boot.h>
 #include "sunxi_mmc.h"
 #include "host/sunxi_mmc_host_common.h"
 #include "mmc_def.h"
@@ -587,12 +588,6 @@ static int sunxi_mmc_do_send_cmd_common(struct sunxi_mmc_priv *priv,
 	unsigned int status = 0;
 	unsigned int usedma = 0;
 	unsigned int bytecnt = 0;
-#ifdef CONFIG_CERES_B7_SD
-	if (priv->mmc_no != 0 || (data && (data->flags & MMC_DATA_WRITE)) ||
-	    cmd->cmdidx == MMC_CMD_ERASE || cmd->cmdidx == MMC_CMD_WRITE_SINGLE_BLOCK ||
-	    cmd->cmdidx == MMC_CMD_WRITE_MULTIPLE_BLOCK)
-		return -1;
-#endif
 
 	if (priv->fatal_err) {
 		MMCINFO("mmc %d Found fatal err,so no send cmd\n", priv->mmc_no);
@@ -1099,6 +1094,11 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
 	int err = 0;
 	int has_reinit = 0;
 
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	if (!sunxi_sd_boot_cmd_allowed(priv->mmc_no, cmd->cmdidx,
+				       data ? data->flags : 0))
+		return -EPERM;
+#endif
 host_retry:
 	err = sunxi_mmc_do_send_cmd_common(priv, mmc, cmd, data);
 	if (work_mode != WORK_MODE_BOOT
@@ -1343,15 +1343,16 @@ int sunxi_mmcno_to_devnum(int sdc_no)
 struct mmc *sunxi_mmc_init(int sdc_no)
 {
 	__attribute__((unused)) struct sunxi_ccm_reg *ccm = (struct sunxi_ccm_reg *)SUNXI_CCM_BASE;
-	struct sunxi_mmc_priv *priv = &mmc_host[sdc_no];
-	struct mmc_config *cfg = &priv->cfg;
+	struct sunxi_mmc_priv *priv;
+	struct mmc_config *cfg;
 	int ret;
 	int version;
 	struct mmc *mmc = NULL;
-#ifdef CONFIG_CERES_B7_SD
-	if (sdc_no != 0)
+
+	if (!sunxi_sd_boot_mmc_allowed(sdc_no))
 		return NULL;
-#endif
+	priv = &mmc_host[sdc_no];
+	cfg = &priv->cfg;
 
 	memset(priv, 0, sizeof(struct sunxi_mmc_priv));
 	MMCINFO("mmc driver ver %s\n", DRIVER_VER);

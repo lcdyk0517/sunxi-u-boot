@@ -1,0 +1,47 @@
+Sunxi read-only SD boot
+=======================
+
+CONFIG_SUNXI_READ_ONLY_SD_BOOT requires a policy in the boot package's
+OF_BOARD control DT (handoff.dts). Update the binary and control DT together.
+The loader copies the policy after relocation, before probing storage.
+A missing or invalid policy, a provisioning mode or a non-SD source stops
+boot. Only the removable SD controller may be initialized. Writes and
+erase commands are blocked. A failed boot never falls back to eMMC or a CLI.
+
+Set load-environment = <0> on /config to use the compiled defaults. Its
+sd-boot child requires the following properties.
+
+  label           Console label, 1 to 47 bytes.
+  read-only       Empty property required to authorize this boot path.
+  controller      Physical Sunxi SD controller index (0 for STORAGE_SD).
+  partition       FAT partition number on sunxi_flash, from 1 to 255.
+  kernel-file     ARM64 kernel Image filename.
+  fdt-file        Linux DTB filename.
+  bootargs-file   Text file containing one bootargs= line. LF and CRLF
+                  are accepted. No other environment entries are imported.
+  kernel-load     Kernel load address.
+  fdt-load        Linux DTB load address.
+  bootargs-load   Boot arguments load address.
+
+Use filenames in the FAT root, up to 31 bytes each. Addresses are 32-bit
+cells in increasing order, aligned to 4 KiB. Keep the files below the
+original U-Boot image. Allow 0x21000 bytes after the DTB for fixups and
+one full page for the boot arguments (at most 4095 bytes on disk).
+
+Memory training
+---------------
+
+The loader copies the 32 live Boot0 parameters to /dram in the Linux DT
+selected by booti. The control DT supplies two required properties and
+one optional diagnostic record.
+
+  dram-match      One to 32 triples of parameter index, mask and value.
+                  Each index is 0 to 31. All masked values must match.
+  dram-disable    One to eight absolute Linux DT paths, up to 63 bytes
+                  each. A mismatch disables every listed node to retain
+                  the boot frequency. A failed fixup stops boot.
+  boot0-debug     Optional system SRAM address and magic word. A matching
+                  record supplies 16 words as darsos,boot0-debug on /dram.
+
+The complete policy for the dual-rank LPDDR3 layout is in
+device-a133/configs/d40max/handoff.dts under /config/sd-boot.

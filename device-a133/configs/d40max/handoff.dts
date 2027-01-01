@@ -9,6 +9,33 @@
 	#address-cells = <0x02>;
 	#size-cells = <0x02>;
 
+	config {
+		load-environment = <0>;
+
+		sd-boot {
+			label = "Diium D40MAX";
+			read-only;
+			controller = <0>;
+			partition = <2>;
+			kernel-file = "Image";
+			fdt-file = "board.dtb";
+			bootargs-file = "bootargs.txt";
+			kernel-load = <0x40080000>;
+			fdt-load = <0x44000000>;
+			bootargs-load = <0x44800000>;
+
+			/* Boot0 parameter index, mask, required value. */
+			dram-match = <0  0xffffffff 768>,
+				     <1  0xffffffff 7>,
+				     <30 0x00000004 4>,
+				     <24 0xffffffff 0x07050403>,
+				     <7  0xffff0000 0x08000000>;
+			dram-disable = "/sunxi-dmcfreq", "/nsi-pmu@3100000",
+				       "/clk_ddr";
+			boot0-debug = <0x2fc00 0x42374432>;
+		};
+	};
+
 	clocks {
 		compatible = "allwinner,clk-init";
 		device_type = "clocks";

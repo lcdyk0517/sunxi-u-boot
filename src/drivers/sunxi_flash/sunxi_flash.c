@@ -14,6 +14,7 @@
 #include <private_boot0.h>
 #include <private_uboot.h>
 #include <sunxi_board.h>
+#include <sunxi_sd_boot.h>
 #include <blk.h>
 #include <linux/libfdt.h>
 #include <sys_partition.h>
@@ -277,6 +278,12 @@ int sunxi_flash_boot_init(int storage_type, int workmode)
 {
 	int state;
 
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	if (storage_type != STORAGE_SD || workmode != WORK_MODE_BOOT ||
+	    !sunxi_sd_boot_mmc_allowed(SUNXI_SD_CONTROLLER))
+		return -1;
+#endif
+
 	switch (storage_type) {
 #ifdef CONFIG_SUNXI_NAND
 	case STORAGE_NAND:
@@ -301,7 +308,7 @@ int sunxi_flash_boot_init(int storage_type, int workmode)
 		//sdmmc handle init
 		int card_no = 0;
 		if (storage_type == STORAGE_SD)
-			card_no = 0;
+			card_no = SUNXI_SD_CONTROLLER;
 		else if (storage_type == STORAGE_EMMC)
 			card_no = 2;
 		else if (storage_type == STORAGE_EMMC0)
@@ -358,7 +365,8 @@ int sunxi_flash_boot_init(int storage_type, int workmode)
 	sprite_flash = current_flash;
 	tick_printf("sunxi flash init ok\n");
 
-	if (current_flash->update_backup_boot0) {
+	if (!IS_ENABLED(CONFIG_SUNXI_READ_ONLY_SD_BOOT) &&
+	    current_flash->update_backup_boot0) {
 		current_flash->update_backup_boot0();
 	}
 	return 0;
@@ -367,6 +375,9 @@ int sunxi_flash_boot_init(int storage_type, int workmode)
 int sunxi_flash_probe(void)
 {
 	int state = 0;
+
+	if (IS_ENABLED(CONFIG_SUNXI_READ_ONLY_SD_BOOT))
+		return -1;
 
 //try emmc, nand, spi-nor
 	do {
@@ -632,11 +643,10 @@ int sunxi_flash_init_ext(void)
 	uint32_t uboot_dragon_board_test = 0;
 	workmode     = get_boot_work_mode();
 	storage_type = get_boot_storage_type();
-#ifdef CONFIG_CERES_B7_SD
-	if (workmode != WORK_MODE_BOOT || storage_type != STORAGE_SD) {
-		puts("D40MAX requires SD boot\n");
-		hang();
-	}
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	/* No dual-storage, factory test or product-mode scan. */
+	state = sunxi_flash_boot_init(storage_type, workmode);
+	return state ? state : sunxi_flash_init_blk();
 #endif
 
 	tick_printf("workmode = %d,storage type = %d\n", workmode, storage_type);

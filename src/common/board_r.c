@@ -53,6 +53,7 @@
 
 #ifdef CONFIG_ARCH_SUNXI
 #include <sunxi_board.h>
+#include <sunxi_sd_boot.h>
 #include <sunxi_flash.h>
 #endif
 #ifdef CONFIG_SOUND_SUNXI_BOOT_TONE
@@ -915,6 +916,9 @@ static int run_main_loop(void)
 static init_fnc_t init_sequence_r[] = {
 	initr_trace,
 	initr_reloc,
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	sunxi_sd_boot_init,
+#endif
 	/* TODO: could x86/PPC have this also perhaps? */
 #ifdef CONFIG_ARM
 	initr_caches,

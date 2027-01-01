@@ -42,6 +42,7 @@
 #include <private_uboot.h>
 #include <sys_config.h>
 #include <sunxi_board.h>
+#include <sunxi_sd_boot.h>
 #ifdef CONFIG_SUNXI_POWER
 #include <sunxi_power/axp.h>
 #include <sunxi_power/power_manage.h>
@@ -381,6 +382,8 @@ int board_mmc_init(bd_t *bis)
 	__maybe_unused struct mmc *mmc0, *mmc1;
 	__maybe_unused char buf[512];
 
+	if (!sunxi_sd_boot_mmc_allowed(board_mmc_get_num()))
+		return -1;
 	mmc_pinmux_setup(board_mmc_get_num());
 	mmc0 = sunxi_mmc_init(board_mmc_get_num());
 	if (!mmc0)

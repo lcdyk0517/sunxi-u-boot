@@ -28,6 +28,9 @@
 #include <spare_head.h>
 #include <sunxi_flashmap.h>
 
+/* Physical controller used by the legacy STORAGE_SD backend. */
+#define SUNXI_SD_CONTROLLER 0
+
 /*normal*/
 int sunxi_flash_init(void);
 uint sunxi_flash_size(void);

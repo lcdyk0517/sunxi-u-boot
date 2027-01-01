@@ -8,6 +8,7 @@
 # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
 obj-y	+= board.o
 obj-y	+= board_common.o board_helper.o
+obj-$(CONFIG_SUNXI_READ_ONLY_SD_BOOT) += sd_boot.o
 obj-y	+= sys_config.o
 obj-y	+= sys_partition.o
 obj-$(CONFIG_SUNXI_MAC)	+= sunxi_mac.o

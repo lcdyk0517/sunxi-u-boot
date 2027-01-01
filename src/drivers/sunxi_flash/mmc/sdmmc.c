@@ -56,6 +56,9 @@ static int sunxi_flash_mmc_init(int stage, int card_no)
 
 static int sunxi_flash_mmc_exit(int force)
 {
+	/* mmc_exit() resets the eMMC on host 2 or 3, never the SD card. */
+	if (IS_ENABLED(CONFIG_SUNXI_READ_ONLY_SD_BOOT))
+		return 0;
 	return mmc_exit();
 }
 

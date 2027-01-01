@@ -19,6 +19,7 @@
 #include <lzma/LzmaDec.h>
 #include <lzma/LzmaTools.h>
 #include <sunxi_board.h>
+#include <sunxi_sd_boot.h>
 #if defined(CONFIG_CMD_USB)
 #include <usb.h>
 #endif
@@ -310,9 +311,6 @@ int use_android_image_dtb(void)
  *     1, if an image is found but corrupted, or invalid
  */
 int sunxi_update_fdt_para_for_kernel(void);
-#ifdef CONFIG_CERES_B7_SD
-int ceres_b7_dram_handoff(void *fdt);
-#endif
 
 int bootm_find_images(int flag, int argc, char * const argv[])
 {
@@ -351,6 +349,9 @@ int bootm_find_images(int flag, int argc, char * const argv[])
 		return 1;
 	}
 #endif
+	if (IS_ENABLED(CONFIG_SUNXI_READ_ONLY_SD_BOOT) &&
+	    !env_get("booti_fdt_addr"))
+		return 1;
 	if (IS_ENABLED(CONFIG_DISTRO_DEFAULTS)) {
 		images.ft_addr = (char *)env_get_hex("fdt_addr_r", CONFIG_SUNXI_FDT_ADDR);
 		images.ft_len = fdt_totalsize(images.ft_addr);
@@ -370,10 +371,10 @@ int bootm_find_images(int flag, int argc, char * const argv[])
 
 	set_working_fdt_addr((ulong)images.ft_addr);
 	if (env_get("booti_fdt_addr")) {
-#ifdef CONFIG_CERES_B7_SD
-		ret = ceres_b7_dram_handoff(images.ft_addr);
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+		ret = sunxi_sd_boot_handoff(images.ft_addr);
 		if (ret) {
-			printf("D40MAX DRAM handoff failed: %s\n", fdt_strerror(ret));
+			printf("SD boot DRAM handoff failed: %s\n", fdt_strerror(ret));
 			return 1;
 		}
 #else
