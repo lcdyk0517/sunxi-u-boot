@@ -166,15 +166,15 @@ static int get_device_configs(disp_device_t *disp_dev_list, int *dev_num)
 		sprintf(prop, "dev%d_output_type", id);
 		disp_getprop_by_name(node, prop, &value, 0);
 
+		if (0 == value)
+			break;
+
 		/* For LCD products, it is redundant to do this, so we skip it here */
 		if ((value != 1 || hal_get_panel_convert_is_enabeld()) && fsload == 0) {
 			read_bytes = hal_fat_fsload(DISPLAY_PARTITION_NAME,
 				DISPLAY_RSL_FILENAME, buf, sizeof(buf));
 			fsload = 1;
 		}
-		if (0 == value)
-			break;
-
 		disp_dev = &(disp_dev_list[id]);
 		memset((void *)disp_dev, 0, sizeof(*disp_dev));
 		disp_dev->type = value;

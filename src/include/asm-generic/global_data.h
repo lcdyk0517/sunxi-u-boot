@@ -23,6 +23,19 @@
 #include <membuff.h>
 #include <linux/list.h>
 
+#ifdef CONFIG_SUNXI_BOOT_TIMINGS
+/* Keep this order stable for /chosen/darsos,boot-ms. */
+enum sunxi_boot_event {
+	SUNXI_F_START, SUNXI_F_DM, SUNXI_F_CONSOLE, SUNXI_F_DRAM,
+	SUNXI_F_RELOC, SUNXI_R_START, SUNXI_R_PLATFORM,
+	SUNXI_FLASH_START, SUNXI_FLASH_READY, SUNXI_LOGO_START,
+	SUNXI_LOGO_DONE, SUNXI_KERNEL_FDT, SUNXI_BOOT_EVENTS
+};
+#define sunxi_boot_mark(event) (gd->boot_ms[event] = get_timer(0))
+#else
+#define sunxi_boot_mark(event) do { } while (0)
+#endif
+
 typedef struct global_data {
 	bd_t *bd;
 	unsigned long flags;
@@ -162,6 +175,12 @@ typedef struct global_data {
 	int            ir_detect_status;
 	bool			uboot_shell;
 	ulong          boot_logo_addr;
+#ifdef CONFIG_SYS_I2C_SUNXI
+	bool           defer_i2c;
+#endif
+#ifdef CONFIG_SUNXI_BOOT_TIMINGS
+	u32            boot_ms[SUNXI_BOOT_EVENTS];
+#endif
 	bool           force_32bit_os;//1: run 32bit os at 64bit platform
 
 #endif

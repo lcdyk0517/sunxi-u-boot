@@ -1,4 +1,11 @@
 if ARCH_SUNXI
+config SUNXI_BOOT_TIMINGS
+	bool "Report early boot and display times to Linux"
+	depends on MACH_SUN50IW10 || MACH_SUN55IW3
+	help
+	  Sample the running system counter without serial I/O. Hand the
+	  timestamps in milliseconds to Linux via /chosen/darsos,boot-ms.
+
 config SUNXI_READ_ONLY_SD_BOOT
 	bool "Require control DT policy for read-only SD boot"
 	help

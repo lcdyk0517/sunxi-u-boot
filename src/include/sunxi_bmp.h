@@ -31,6 +31,10 @@ extern int sunxi_bmp_dipslay_screen(sunxi_bmp_store_t bmp_info);
 extern int sunxi_bmp_display_mem(unsigned char *source, sunxi_bmp_store_t *bmp_info);
 void sunxi_bmp_read_config(void);
 int sunxi_bmp_display_uboot_logo(void);
+int sunxi_bmp_display_kernel_logo(void);
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+void sunxi_bmp_save_times(void *fdt, int chosen);
+#endif
 extern int show_bmp_on_fb(char *bmp_head_addr, unsigned int fb_id);
 extern int sunxi_partition_get_partno_byname(const char *part_name);
 extern int sunxi_advert_display(char *fatname, char *filename);

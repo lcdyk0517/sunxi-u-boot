@@ -3,6 +3,8 @@
 /memreserve/	0x0000000048000000 0x0000000001000000;
 /memreserve/	0x0000000048100000 0x0000000000100000;
 / {
+	u-boot,i2c-after-cache;
+	u-boot,early-log-level = <4>;
 	model = "sun50iw10";
 	compatible = "allwinner,a133\0arm,sun50iw10p1";
 	interrupt-parent = <0x01>;
@@ -18,9 +20,11 @@
 			controller = <0>;
 			partition = <2>;
 			kernel-file = "Image";
+			kernel-lz4-file = "uImage.lz4";
+			kernel-lz4-load = <0x42000000>;
 			fdt-file = "board.dtb";
 			bootargs-file = "bootargs.txt";
-			kernel-load = <0x40080000>;
+			kernel-load = <0x40200000>;
 			fdt-load = <0x44000000>;
 			bootargs-load = <0x44800000>;
 
@@ -4206,17 +4210,21 @@
 			reg = <0x00 0x6000000 0x00 0x3fffff 0x00 0x6800000 0x00 0x3fffff 0x00 0x6510000 0x00 0xfff 0x00 0x6d10000 0x00 0xfff 0x00 0x6511000 0x00 0xfff 0x00 0x6d11000 0x00 0xfff 0x00 0x6504000 0x00 0x1fff>;
 			interrupts = <0x00 0x45 0x04 0x00 0x46 0x04 0x00 0x44 0x04>;
 			clocks = <0x0d 0x0e 0xb8 0xb9 0xba 0x12 0x13 0xbb 0xbc 0x14>;
+			logo,partition = "boot";
+			u-boot,early-lcd;
+			logo,uboot = "logo.bmp";
+			logo,kernel = "logo_kernel.bmp";
 			boot_disp = <0x00>;
 			boot_disp1 = <0x00>;
 			boot_disp2 = <0x00>;
 			fb_base = <0x00>;
 			iommus = <0x23 0x00 0x00>;
-			status = "disabled";
+			status = "okay";
 			disp_init_enable = <0x01>;
 			disp_mode = <0x00>;
 			screen0_output_type = <0x01>;
 			screen0_output_mode = <0x04>;
-			screen1_output_type = <0x01>;
+			screen1_output_type = <0x00>;
 			screen1_output_mode = <0x04>;
 			screen1_output_format = <0x00>;
 			screen1_output_bits = <0x00>;
@@ -4230,7 +4238,7 @@
 			dev0_output_mode = <0x04>;
 			dev0_screen_id = <0x00>;
 			dev0_do_hpd = <0x00>;
-			dev1_output_type = <0x04>;
+			dev1_output_type = <0x00>;
 			dev1_output_mode = <0x0a>;
 			dev1_screen_id = <0x01>;
 			dev1_do_hpd = <0x01>;
@@ -4281,9 +4289,13 @@
 		lcd0@01c0c000 {
 			compatible = "allwinner,sunxi-lcd0";
 			pinctrl-names = "active\0sleep";
-			status = "disabled";
+			status = "okay";
 			lcd_used = <0x01>;
-			lcd_driver_name = "K080_IM2HYL802R_800X1280";
+			lcd_driver_name = "ceres_b7_720";
+			/* Reset GPIO index, LCD1/2 mV, high/low pulse times in ms. */
+			u-boot,early-reset = <1 3300 1800 20 20>;
+			allwinner,dsi-tcon-clock-hz = <288000000>;
+			allwinner,dsi-no-video-frame-start;
 			lcd_backlight = <0x32>;
 			lcd_if = <0x04>;
 			lcd_x = <0x2d0>;
@@ -4314,9 +4326,9 @@
 			lcd_dsi_format = <0x00>;
 			lcd_dsi_te = <0x00>;
 			lcd_dsi_eotp = <0x00>;
-			lcd_pin_power = "dcdc1";
-			lcd_power1 = "dcdc1";
-			lcd_power2 = "dc1sw";
+			lcd_pin_power = "cldo3";
+			lcd_power1 = "cldo3";
+			lcd_power2 = "cldo1";
 			lcd_gpio_1 = <0x41 0x03 0x16 0x01 0x00 0x03 0x01>;
 			pinctrl-0 = <0xbd>;
 			pinctrl-1 = <0xbe>;
@@ -5315,7 +5327,8 @@
 			device_type = "platform";
 			eraseflag = <0x01>;
 			next_work = <0x03>;
-			debug_mode = <0x08>;
+			/* Keep warnings and errors, skip serial progress messages. */
+			debug_mode = <4>;
 		};
 
 		target {
@@ -5328,7 +5341,8 @@
 		};
 
 		power_sply {
-			charge_mode = <0x00>;
+			charge_mode = <1>;
+			u-boot,charge-animation = <1>;
 			device_type = "power_sply";
 			dcdc1_vol = <0xf45ec>;
 			aldo1_vol = <0x10cfe8>;

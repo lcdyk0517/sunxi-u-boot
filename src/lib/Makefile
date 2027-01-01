@@ -35,6 +35,9 @@ obj-$(CONFIG_IMAGE_SPARSE) += image-sparse.o
 obj-y += initcall.o
 obj-y += ldiv.o
 obj-$(CONFIG_LZ4) += lz4_wrapper.o
+ifeq ($(CONFIG_SUNXI_READ_ONLY_SD_BOOT),y)
+CFLAGS_lz4_wrapper.o += -O2
+endif
 obj-$(CONFIG_MD5) += md5.o
 obj-y += net_utils.o
 obj-$(CONFIG_PHYSMEM) += physmem.o

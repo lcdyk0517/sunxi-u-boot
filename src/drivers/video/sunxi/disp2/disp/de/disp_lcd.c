@@ -15,6 +15,7 @@
  *
  */
 #include "disp_lcd.h"
+#include <fdt_support.h>
 
 __attribute__((unused)) static spinlock_t lcd_data_lock;
 
@@ -199,6 +200,15 @@ static s32 lcd_parse_panel_para(u32 disp, disp_panel_para *info, int compat_idx)
 	ret = lcd_sys_script_get_item(primary_key, "lcd_dclk_freq", &value, 1, compat_idx);
 	if (ret == 1)
 		info->lcd_dclk_freq = value;
+
+	/* An independent TCON clock does not change the DSI lane rate. */
+	ret = disp_sys_script_get_item(primary_key, "allwinner,dsi-tcon-clock-hz",
+				       &value, 1);
+	if (ret == 1 && value > 0 && value <= 600000000)
+		info->dsi_tcon_clock_hz = value;
+	ret = fdt_path_offset(working_fdt, primary_key);
+	info->dsi_no_video_frame_start = ret >= 0 &&
+		fdt_getprop(working_fdt, ret, "allwinner,dsi-no-video-frame-start", NULL) != NULL;
 
 	ret = lcd_sys_script_get_item(primary_key, "lcd_pwm_used", &value, 1, compat_idx);
 	if (ret == 1)
@@ -917,7 +927,7 @@ static s32 lcd_clk_config(struct disp_device* lcd)
 	disp_al_lcd_get_clk_info(lcd->hwdev_index, &clk_info, &lcdp->panel_info);
 	dclk_rate = lcdp->panel_info.lcd_dclk_freq * 1000000;//Mhz -> hz
 	if (LCD_IF_DSI == lcdp->panel_info.lcd_if) {
-		lcd_rate = dclk_rate * clk_info.dsi_div;
+		lcd_rate = panel->dsi_tcon_clock_hz ?: dclk_rate * clk_info.dsi_div;
 #ifndef CONFIG_MACH_SUN55IW3
 		pll_rate = lcd_rate * clk_info.lcd_div;
 	} else {
@@ -1006,6 +1016,9 @@ static s32 lcd_clk_config(struct disp_device* lcd)
 		/*FIXME, dsi clk0 = dsi clk1(rate)*/
 		/*disp_sys_clk_set_rate(lcdp->dsi_clk[1], dsi_rate_set);*/
 	}
+	if (panel->lcd_if == LCD_IF_DSI && panel->dsi_tcon_clock_hz &&
+	    lcd_rate_set == lcd_rate)
+		return 0;
 	dclk_rate_set = lcd_rate_set / clk_info.tcon_div;
 	if ((lcd_rate_set != lcd_rate) || (dclk_rate_set != dclk_rate)) {
 		/*  ajust the tcon_div to fix the real pll  */

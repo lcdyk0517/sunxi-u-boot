@@ -25,6 +25,7 @@
 #include <command.h>
 #include <malloc.h>
 #include <sunxi_bmp.h>
+#include <sunxi_sd_boot.h>
 #include <sunxi_board.h>
 #include <sunxi_advert.h>
 #include <sys_partition.h>
@@ -80,9 +81,32 @@ static int logo_partno(void)
 	return partno;
 }
 
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+static fdt32_t logo_ms[2];
+
+void sunxi_bmp_save_times(void *fdt, int chosen)
+{
+	fdt_setprop(fdt, chosen, "darsos,sd-logo-ms", logo_ms, sizeof(logo_ms));
+}
+#endif
+
 int sunxi_bmp_display_uboot_logo(void)
 {
-	return sunxi_bmp_display(uboot_logo);
+	int ret;
+
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	sunxi_sd_display_mark(SD_LOGO_READ);
+#endif
+	sunxi_boot_mark(SUNXI_LOGO_START);
+	ret = sunxi_bmp_display(uboot_logo);
+	if (!ret)
+		sunxi_boot_mark(SUNXI_LOGO_DONE);
+
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	if (!ret)
+		logo_ms[0] = cpu_to_fdt32(get_timer(0));
+#endif
+	return ret;
 }
 
 /*
@@ -566,9 +590,20 @@ int sunxi_bmp_decode_from_compress(unsigned char *dst_buf,
 }
 
 
+int sunxi_bmp_display_kernel_logo(void)
+{
+	int ret = sunxi_bmp_display(kernel_logo);
+
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	if (!ret)
+		logo_ms[1] = cpu_to_fdt32(get_timer(0));
+#endif
+	return ret;
+}
+
 int do_sunxi_logo(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
-	return sunxi_bmp_display(kernel_logo);
+	return sunxi_bmp_display_kernel_logo();
 }
 
 U_BOOT_CMD(

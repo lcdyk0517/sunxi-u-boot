@@ -97,6 +97,9 @@ config LCD_SUPPORT_ST7796S
 	---help---
 		If you want to support ST7796S panel for display driver, select it.
 
+config LCD_SUPPORT_CERES_B7_720
+	bool "Ceres B7 720x720 DSI panel"
+
 config LCD_SUPPORT_A133_HANDHELD
 	bool
 	default y if LCD_SUPPORT_RGP35_NV3051 || LCD_SUPPORT_JD9168 || LCD_SUPPORT_OTM1289A

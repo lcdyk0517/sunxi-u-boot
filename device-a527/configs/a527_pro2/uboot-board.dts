@@ -7,6 +7,8 @@
  #include <drm/drm_mipi_dsi.h>
 
 /{
+	u-boot,i2c-after-cache;
+	u-boot,early-log-level = <1>;
 	backlight0: backlight0 {
 		compatible = "pwm-backlight";
 		brightness-levels = <

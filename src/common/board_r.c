@@ -54,6 +54,9 @@
 #ifdef CONFIG_ARCH_SUNXI
 #include <sunxi_board.h>
 #include <sunxi_sd_boot.h>
+#ifdef CONFIG_SYS_I2C_SUNXI
+#include <i2c.h>
+#endif
 #include <sunxi_flash.h>
 #endif
 #ifdef CONFIG_SOUND_SUNXI_BOOT_TONE
@@ -164,6 +167,7 @@ static int initr_ledc(void)
 #endif
 static int initr_reloc(void)
 {
+	sunxi_boot_mark(SUNXI_R_START);
 	/* tell others: relocation done */
 	gd->flags |= GD_FLG_RELOC | GD_FLG_FULL_MALLOC_INIT;
 	set_working_fdt_addr((ulong)gd->fdt_blob);
@@ -185,6 +189,13 @@ static int initr_caches(void)
 	smp_init();
 	/* Enable caches */
 	enable_caches();
+#if defined(CONFIG_SYS_I2C_SUNXI) && defined(CONFIG_SYS_I2C)
+	/* Keep the pinmux and bus setup ahead of DM and PMIC probing. */
+	if (gd->defer_i2c) {
+		gd->defer_i2c = false;
+		i2c_init_all();
+	}
+#endif
 	return 0;
 }
 #endif
@@ -525,8 +536,40 @@ extern int melis_auto_update_check(void);
 #endif
 
 #ifdef CONFIG_ARCH_SUNXI
+/* A fixed LCD can use the controller DT before the FAT volume is ready.
+ * Never move flash-selected panels or an external display ahead of MMC. */
+static bool sunxi_start_early_lcd(void)
+{
+#if defined(CONFIG_BOOT_GUI) && defined(CONFIG_OF_CONTROL) && \
+	defined(CONFIG_BOARD_EARLY_INIT_R) && defined(CONFIG_DISP2_SUNXI) && \
+	!defined(CONFIG_COMPATIBLE_PANEL) && !defined(CONFIG_LCD_CHECK_SKIP_OPEN)
+	int node = fdt_path_offset(working_fdt, "/soc/disp");
+
+	if (node < 0 || gd->boot_logo_addr ||
+	    get_boot_work_mode() != WORK_MODE_BOOT ||
+	    !fdtdec_get_is_enabled(working_fdt, node) ||
+	    fdtdec_get_int(working_fdt, node, "dev_num", 1) != 1 ||
+	    !fdtdec_get_bool(working_fdt, node, "u-boot,early-lcd") ||
+	    fdtdec_get_int(working_fdt, node, "dev0_output_type", 0) != 1 ||
+	    fdtdec_get_int(working_fdt, node, "dev1_output_type", 0) ||
+	    fdtdec_get_int(working_fdt, node, "dev0_do_hpd", 0))
+		return false;
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	sunxi_sd_display_mark(SD_DISPLAY_START);
+	sunxi_sd_prepare_lcd_reset();
+#endif
+	if (board_early_init_r())
+		return false;
+	boot_gui_init();
+	return true;
+#else
+	return false;
+#endif
+}
+
 static int initr_sunxi_plat(void)
 {
+	__maybe_unused bool early_lcd;
 	__maybe_unused int ret = 0;
 	__maybe_unused int workmode = get_boot_work_mode();
 #ifdef CONFIG_IR_BOOT_RECOVERY
@@ -539,12 +582,18 @@ static int initr_sunxi_plat(void)
 #ifdef CONFIG_RECOVERY_KEY
 	check_recovery_key();
 #endif
+	sunxi_boot_mark(SUNXI_R_PLATFORM);
 	sunxi_flashmap_init();
 #if defined(CONFIG_SUNXI_SPI)
 	init_spi_all();
 #endif
 #ifdef CONFIG_CLK_SUNXI
 	clk_init();
+#endif
+	early_lcd = sunxi_start_early_lcd();
+	sunxi_boot_mark(SUNXI_FLASH_START);
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	sunxi_sd_display_mark(SD_CARD_START);
 #endif
 	if (!gd->boot_logo_addr) {
 		tick_printf("flash init start\n");
@@ -576,8 +625,13 @@ extern int usb_auto_detect_device(void);
 			copy_update_file("disp_config.ini");
 #endif
 	}
+#ifdef CONFIG_SUNXI_READ_ONLY_SD_BOOT
+	sunxi_sd_display_mark(SD_CARD_READY);
+#endif
+	sunxi_boot_mark(SUNXI_FLASH_READY);
 #if defined(CONFIG_BOARD_EARLY_INIT_R)
-	board_early_init_r();
+	if (!early_lcd)
+		board_early_init_r();
 #endif
 #ifdef CONFIG_CMD_PWM_LED
 	pwm_led_init();

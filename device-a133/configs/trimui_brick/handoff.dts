@@ -3,6 +3,8 @@
 /memreserve/	0x0000000048000000 0x0000000001000000;
 /memreserve/	0x0000000048100000 0x0000000000100000;
 / {
+	u-boot,i2c-after-cache;
+	u-boot,early-log-level = <4>;
 	model = "sun50iw10";
 	compatible = "allwinner,a133", "arm,sun50iw10p1";
 	interrupt-parent = <0x01>;
@@ -4247,6 +4249,7 @@
 
 		disp@06000000 {
 			compatible = "allwinner,sunxi-disp";
+			u-boot,early-lcd;
 			logo,partition = "boot";
 			logo,uboot = "logo.bmp";
 			logo,kernel = "logo_kernel.bmp";
@@ -4277,7 +4280,7 @@
 			dev0_output_mode = <0x04>;
 			dev0_screen_id = <0x00>;
 			dev0_do_hpd = <0x00>;
-			dev1_output_type = <0x04>;
+			dev1_output_type = <0x00>;
 			dev1_output_mode = <0x0a>;
 			dev1_screen_id = <0x01>;
 			dev1_do_hpd = <0x01>;
@@ -5170,7 +5173,7 @@
 			device_type = "platform";
 			eraseflag = <0x01>;
 			next_work = <0x03>;
-			debug_mode = <0x08>;
+			debug_mode = <4>;
 		};
 
 		target {

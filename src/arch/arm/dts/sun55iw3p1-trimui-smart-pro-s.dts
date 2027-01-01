@@ -1,6 +1,8 @@
 /dts-v1/;
 
 / {
+	u-boot,i2c-after-cache;
+	u-boot,early-log-level = <1>;
 	model = "sun55iw3";
 	compatible = "allwinner,a523", "arm,sun55iw3p1";
 	#address-cells = <0x02>;

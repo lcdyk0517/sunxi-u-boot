@@ -628,7 +628,8 @@ void board_bootlogo_display(void)
 	if (gd->boot_logo_addr) {
 		return;
 	}
-	boot_gui_init();
+	if (!get_framebuffer_num())
+		boot_gui_init();
 
 #ifdef CONFIG_SUNXI_POWER
 	if (gd->chargemode)

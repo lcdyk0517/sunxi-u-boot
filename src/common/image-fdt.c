@@ -516,6 +516,19 @@ int image_setup_libfdt(bootm_headers_t *images, void *blob,
 		printf("ERROR: /chosen node create failed\n");
 		goto err;
 	}
+#ifdef CONFIG_SUNXI_BOOT_TIMINGS
+	{
+		fdt32_t ms[SUNXI_BOOT_EVENTS];
+		int chosen = fdt_path_offset(blob, "/chosen");
+		int i;
+
+		sunxi_boot_mark(SUNXI_KERNEL_FDT);
+		for (i = 0; i < SUNXI_BOOT_EVENTS; i++)
+			ms[i] = cpu_to_fdt32(gd->boot_ms[i]);
+		if (chosen >= 0)
+			fdt_setprop(blob, chosen, "darsos,boot-ms", ms, sizeof(ms));
+	}
+#endif
 	/* Update ethernet nodes */
 	fdt_fixup_ethernet(blob);
 	if (IMAGE_OF_BOARD_SETUP) {

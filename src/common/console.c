@@ -844,16 +844,27 @@ int console_announce_r(void)
 /* Called before relocation - use serial functions */
 int console_init_f(void)
 {
+	int debug_mode = 8;
+
 	gd->have_console = 1;
-	int debug_mode;
 	console_update_silent();
-	if (get_boot_work_mode() == WORK_MODE_BOOT)
-		if (uboot_spare_head.boot_data.debug_mode & 0x80) /* bit7 is one, means boot0 want to set debug_mode */
-			debug_mode = uboot_spare_head.boot_data.debug_mode & 0x7F;
-		else /* dts */
-			script_parser_fetch("/soc/platform", "debug_mode", &debug_mode, 4);
-	else
-		debug_mode = 8;
+	if (get_boot_work_mode() == WORK_MODE_BOOT) {
+		if (uboot_spare_head.boot_data.debug_mode & 0x80) {
+			debug_mode = uboot_spare_head.boot_data.debug_mode & 0x7f;
+		} else {
+			/* Before D-cache, walking a large SoC subtree can take
+			 * longer than serial init. Keep the old DT fallback. */
+			debug_mode = -1;
+#ifdef CONFIG_OF_CONTROL
+			if (gd->fdt_blob)
+				debug_mode = fdtdec_get_int(gd->fdt_blob, 0,
+						"u-boot,early-log-level", -1);
+#endif
+			if (debug_mode < 0 || debug_mode > 8)
+				script_parser_fetch("/soc/platform", "debug_mode",
+						    &debug_mode, 4);
+		}
+	}
 	gd->debug_mode = debug_mode;
 #if CONFIG_IS_ENABLED(PRE_CONSOLE_BUFFER)
 	memset((char *)(CONFIG_PRE_CON_BUF_ADDR + gd->precon_buf_idx), 0, CONFIG_PRE_CON_BUF_SZ - gd->precon_buf_idx);

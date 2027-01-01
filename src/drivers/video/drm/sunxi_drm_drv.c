@@ -1436,6 +1436,7 @@ int sunxi_show_logo(void)
 
 	sunxi_drm_for_each_display(s, drm) {
 		/*s->logo.mode = s->logo_mode;*/
+		sunxi_boot_mark(SUNXI_LOGO_START);
 		if (load_bmp_logo(s, s->ulogo_name)) {
 			DRM_ERROR("load logo fail\n");
 		} else {
@@ -1443,6 +1444,8 @@ int sunxi_show_logo(void)
 			ret = display_logo(s);
 			if (ret)
 				DRM_ERROR("failed to display uboot logo for disp %d\n");
+			else
+				sunxi_boot_mark(SUNXI_LOGO_DONE);
 		}
 		i++;
 	}

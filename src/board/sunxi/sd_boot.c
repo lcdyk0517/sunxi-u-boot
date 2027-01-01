@@ -4,11 +4,20 @@
 #include <asm/io.h>
 #include <command.h>
 #include <fs.h>
+#include <image.h>
 #include <linux/libfdt.h>
 #include <mmc.h>
 #include <private_uboot.h>
 #include <sunxi_board.h>
 #include <sunxi_sd_boot.h>
+#include <sys_config.h>
+#ifdef CONFIG_SUNXI_PMU
+#include <sunxi_power/axp.h>
+#endif
+#ifdef CONFIG_BOOT_GUI
+#include <boot_gui.h>
+#include <sunxi_bmp.h>
+#endif
 
 #if !defined(CONFIG_OF_BOARD) || !defined(CONFIG_SUNXI_SDMMC) || \
 	!defined(CONFIG_SUNXI_FLASH) || defined(CONFIG_SUNXI_RECOVERY_BOOT0_COPY0) || \
@@ -26,6 +35,77 @@ DECLARE_GLOBAL_DATA_PTR;
 /* bootm_find_images() expands the incoming DT before applying fixups. */
 #define FDT_PAD		0x21000
 
+static fdt32_t display_ms[SD_DISPLAY_EVENTS];
+
+void sunxi_sd_display_mark(enum sunxi_sd_display_event event)
+{
+	display_ms[event] = cpu_to_fdt32(get_timer(0));
+}
+
+static int reset_pin = -1;
+static ulong reset_ms;
+
+/* Only pre-reset the first fixed panel if both named rails are already
+ * enabled at their declared voltages. Do not change any PMIC setting. */
+void sunxi_sd_prepare_lcd_reset(void)
+{
+#ifdef CONFIG_SUNXI_PMU
+	const void *fdt = gd->fdt_blob;
+	int node = fdt_path_offset(fdt, "/soc/lcd0");
+	const char *rail;
+	user_gpio_set_t gpio = { 0 };
+	char prop[16];
+	u32 cfg[5];
+	int i, len;
+
+	if (node < 0 || !fdtdec_get_is_enabled(fdt, node) ||
+	    fdtdec_get_int_array(fdt, node, "u-boot,early-reset", cfg, 5) ||
+	    cfg[0] > 3 || !cfg[3] || !cfg[4] || cfg[3] > 100 || cfg[4] > 100)
+		return;
+	for (i = 1; i <= 2; ++i) {
+		snprintf(prop, sizeof(prop), "lcd_power%d", i);
+		rail = fdt_getprop(fdt, node, prop, &len);
+		if (!rail || len < 2 || len > 32 || rail[len - 1] ||
+		    !cfg[i] || cfg[i] > 5000 || pmu_get_voltage((char *)rail) != cfg[i])
+			return;
+	}
+	snprintf(prop, sizeof(prop), "lcd_gpio_%u", cfg[0]);
+	if (!fdt_getprop(fdt, node, prop, &len) || len != 7 * sizeof(fdt32_t) ||
+	    fdt_get_one_gpio_by_offset(node, prop, &gpio) < 0 ||
+	    gpio.port < 1 || gpio.port > 9 || (unsigned int)gpio.port_num >= 32 ||
+	    gpio.mul_sel != 1 || gpio.data != 1)
+		return;
+
+	mdelay(25);
+	if (gpio_request_early(&gpio, 1, 1))
+		return;
+	mdelay(cfg[3]);
+	gpio.data = 0;
+	if (gpio_request_early(&gpio, 1, 1))
+		return;
+	mdelay(cfg[4]);
+	gpio.data = 1;
+	if (gpio_request_early(&gpio, 1, 1))
+		return;
+	reset_ms = get_timer(0);
+	reset_pin = cfg[0];
+	sunxi_sd_display_mark(SD_LCD_RESET);
+#endif
+}
+
+/* A later reopen must always perform the complete power sequence. */
+bool sunxi_sd_take_lcd_reset(u32 sel, u32 pin, u32 settle, u32 *delay)
+{
+	ulong elapsed;
+
+	if (sel || reset_pin < 0 || pin != reset_pin)
+		return false;
+	reset_pin = -1;
+	elapsed = get_timer(reset_ms);
+	*delay = elapsed < settle ? settle - elapsed : 0;
+	return true;
+}
+
 struct boot_file {
 	char name[32];
 	u32 addr;
@@ -38,12 +118,15 @@ static struct {
 	u32 controller;
 	char label[48];
 	char device[12];
-	struct boot_file kernel, dtb, args;
+	struct boot_file kernel, dtb, args, lz4;
 	u32 match[DRAM_WORDS * 3];
 	int cells;
 	char disable[8][64];
 	int nodes;
 	u32 debug_addr, debug_magic;
+	/* Counter milliseconds at relocation, SD load, kernel read, CRC,
+	 * decompression and Linux DT handoff. Raw boots skip the LZ4 steps. */
+	fdt32_t times[6];
 } sd;
 
 bool sunxi_sd_boot_mmc_allowed(int card)
@@ -155,6 +238,7 @@ int sunxi_sd_boot_init(void)
 	u32 part, env;
 	int config, node, len;
 
+	sd.times[0] = cpu_to_fdt32(get_timer(0));
 	sd.ready = false;
 	if (!(gd->flags & GD_FLG_RELOC) || get_boot_work_mode() != WORK_MODE_BOOT ||
 	    get_boot_storage_type() != STORAGE_SD || !fdt || fdt_check_header(fdt))
@@ -181,6 +265,16 @@ int sunxi_sd_boot_init(void)
 	    sd.args.addr > CONFIG_SYS_TEXT_BASE - ARGS_SIZE ||
 	    (u64)sd.args.addr + ARGS_SIZE > (u64)CONFIG_SYS_SDRAM_BASE + gd->ram_size)
 		goto fail;
+	/* A compressed kernel needs a separate input window below the DT. */
+	sd.lz4.addr = 0;
+	if (fdt_getprop(fdt, node, "kernel-lz4-file", NULL) ||
+	    fdt_getprop(fdt, node, "kernel-lz4-load", NULL)) {
+		if (!IS_ENABLED(CONFIG_LZ4) ||
+		    read_file(fdt, node, "kernel-lz4-file", "kernel-lz4-load", &sd.lz4) ||
+		    sd.lz4.addr <= sd.kernel.addr || sd.lz4.addr >= sd.dtb.addr ||
+		    !strcasecmp(sd.lz4.name, sd.kernel.name))
+			goto fail;
+	}
 	snprintf(sd.device, sizeof(sd.device), "%x:%x", sd.controller, part);
 	sd.ready = true;
 	return 0;
@@ -206,6 +300,50 @@ static int load_file(struct boot_file *file, u32 limit)
 	    env_get_hex("filesize", 0) != len)
 		return -EIO;
 	return len;
+}
+
+#ifdef CONFIG_LZ4
+/* A legacy uImage provides length and CRCs for the LZ4 frame. Only
+ * decompress to the address from the control DT, never one from disk. */
+static int load_lz4_kernel(void)
+{
+	const image_header_t *hdr = (const void *)(ulong)sd.lz4.addr;
+	void *out = (void *)(ulong)sd.kernel.addr;
+	size_t size = sd.lz4.addr - sd.kernel.addr;
+	int len = load_file(&sd.lz4, sd.dtb.addr - sd.lz4.addr);
+	const u8 *frame = (const u8 *)(hdr + 1);
+	u64 expected;
+
+	sd.times[2] = cpu_to_fdt32(get_timer(0));
+	if (len < (int)sizeof(*hdr) + 19 || !image_check_magic(hdr) ||
+	    !image_check_hcrc(hdr) || image_get_data_size(hdr) != len - sizeof(*hdr) ||
+	    !image_check_type(hdr, IH_TYPE_KERNEL) || !image_check_os(hdr, IH_OS_LINUX) ||
+	    !image_check_arch(hdr, IH_ARCH_ARM64) || image_get_comp(hdr) != IH_COMP_LZ4 ||
+	    image_get_load(hdr) != sd.kernel.addr || image_get_ep(hdr) != sd.kernel.addr ||
+	    !image_check_dcrc(hdr))
+		return -EINVAL;
+
+	sd.times[3] = cpu_to_fdt32(get_timer(0));
+	/* Require an independent-block frame with an explicit content size. */
+	if (!(frame[4] & 0x08))
+		return -EINVAL;
+	memcpy(&expected, frame + 6, sizeof(expected));
+	expected = le64_to_cpu(expected);
+	if (expected < 64 || expected > size ||
+	    ulz4fn(frame, image_get_data_size(hdr), out, &size) ||
+	    size != expected || memcmp(out + 56, "ARM\x64", 4))
+		return -EINVAL;
+	return 0;
+}
+#endif
+
+static int load_kernel(void)
+{
+#ifdef CONFIG_LZ4
+	if (sd.lz4.addr && !load_lz4_kernel())
+		return 0;
+#endif
+	return load_file(&sd.kernel, sd.dtb.addr - sd.kernel.addr) > 0 ? 0 : -EIO;
 }
 
 static int load_args(void)
@@ -237,9 +375,11 @@ void sunxi_sd_boot_linux(void)
 
 	if (!sunxi_sd_boot_mmc_allowed(sd.controller))
 		return;
+	sd.times[1] = cpu_to_fdt32(get_timer(0));
 	printf("dArsOS %s SD\n", sd.label);
-	if (load_file(&sd.kernel, sd.dtb.addr - sd.kernel.addr) <= 0)
+	if (load_kernel())
 		goto fail;
+	sd.times[4] = cpu_to_fdt32(get_timer(0));
 	len = load_file(&sd.dtb, sd.args.addr - sd.dtb.addr - FDT_PAD);
 	if (len < (int)sizeof(struct fdt_header) || fdt_check_header(fdt) ||
 	    fdt_totalsize(fdt) > len || load_args() ||
@@ -248,6 +388,10 @@ void sunxi_sd_boot_linux(void)
 
 	snprintf(kernel, sizeof(kernel), "%x", sd.kernel.addr);
 	snprintf(dtb, sizeof(dtb), "%x", sd.dtb.addr);
+	#if defined(CONFIG_BOOT_GUI) && defined(CONFIG_CMD_SUNXI_BMP)
+	if (get_framebuffer_num() > 0 && sunxi_bmp_display_kernel_logo())
+		puts("Kernel logo unavailable, keeping boot image\n");
+#endif
 	env_set("ramdisk_size", NULL);
 	do_booti(NULL, 0, 4, argv);
 fail:
@@ -262,6 +406,22 @@ int sunxi_sd_boot_handoff(void *fdt)
 
 	if (!sd.ready || (ulong)fdt != sd.dtb.addr || fdt == gd->fdt_blob)
 		return -FDT_ERR_BADSTATE;
+	#ifdef CONFIG_BOOT_GUI
+	/* booti switched working_fdt to the Linux DT. Transfer only display
+	 * state, without the Android storage or environment fixups. */
+	if (get_framebuffer_num() > 0 && fdt_path_offset(fdt, "/soc/disp") >= 0)
+		save_disp_cmd();
+#endif
+	node = fdt_path_offset(fdt, "/chosen");
+	sd.times[5] = cpu_to_fdt32(get_timer(0));
+	if (node >= 0) {
+		fdt_setprop(fdt, node, "darsos,sd-boot-ms", sd.times, sizeof(sd.times));
+#if defined(CONFIG_BOOT_GUI) && defined(CONFIG_CMD_SUNXI_BMP)
+		sunxi_bmp_save_times(fdt, node);
+		fdt_setprop(fdt, node, "darsos,sd-display-ms", display_ms,
+			    sizeof(display_ms));
+#endif
+	}
 	node = fdt_path_offset(fdt, "/dram");
 	if (node < 0)
 		return node;

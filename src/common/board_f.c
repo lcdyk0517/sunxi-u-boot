@@ -119,6 +119,7 @@ __weak void board_add_ram_info(int use_default)
 
 static int init_baud_rate(void)
 {
+	sunxi_boot_mark(SUNXI_F_CONSOLE);
 	gd->baudrate = env_get_ulong("baudrate", 10, CONFIG_BAUDRATE);
 	return 0;
 }
@@ -146,6 +147,7 @@ static int display_text_info(void)
 
 static int announce_dram_init(void)
 {
+	sunxi_boot_mark(SUNXI_F_DRAM);
 	tick_printf("DRAM:  ");
 	return 0;
 }
@@ -191,6 +193,16 @@ __weak int dram_init_banksize(void)
 #if defined(CONFIG_SYS_I2C)
 static int init_func_i2c(void)
 {
+#if defined(CONFIG_SYS_I2C_SUNXI) && defined(CONFIG_OF_CONTROL) && \
+	defined(CONFIG_ARM) && !defined(CONFIG_SYS_DCACHE_OFF)
+	/* Only for boards that do not touch I2C until board_init(). The
+	 * pre-relocation pinctrl lookup otherwise walks the DT uncached. */
+	if (get_boot_work_mode() == WORK_MODE_BOOT && gd->fdt_blob &&
+	    fdtdec_get_bool(gd->fdt_blob, 0, "u-boot,i2c-after-cache")) {
+		gd->defer_i2c = true;
+		return 0;
+	}
+#endif
 	puts("I2C:   ");
 #ifdef CONFIG_SYS_I2C
 	i2c_init_all();
@@ -221,6 +233,7 @@ static int init_func_spi(void)
 
 static int setup_mon_len(void)
 {
+	sunxi_boot_mark(SUNXI_F_START);
 #if defined(__ARM__) || defined(__MICROBLAZE__)
 	#ifdef CONFIG_ARCH_SUNXI
 	gd->mon_len = (ulong)&__bss_end - (ulong)__image_copy_start;
@@ -713,6 +726,7 @@ static int setup_reloc(void)
 	gd->reloc_off = gd->relocaddr - CONFIG_SYS_TEXT_BASE;
 #endif
 #endif
+	sunxi_boot_mark(SUNXI_F_RELOC);
 	memcpy(gd->new_gd, (char *)gd, sizeof(gd_t));
 
 	tick_printf("Relocation Offset is: %08lx\n", gd->reloc_off);
@@ -803,6 +817,7 @@ static int initf_dm(void)
 #if defined(CONFIG_DM) && CONFIG_VAL(SYS_MALLOC_F_LEN)
 	int ret;
 
+	sunxi_boot_mark(SUNXI_F_DM);
 	bootstage_start(BOOTSTATE_ID_ACCUM_DM_F, "dm_f");
 	ret = dm_init_and_scan(true);
 	bootstage_accum(BOOTSTATE_ID_ACCUM_DM_F);

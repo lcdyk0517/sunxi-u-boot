@@ -770,6 +770,8 @@ typedef struct {
 	unsigned int lcd_fsync_pol;
 
 	unsigned int            lcd_dclk_freq;
+	unsigned int            dsi_tcon_clock_hz;
+	unsigned int            dsi_no_video_frame_start;
 	unsigned int            lcd_x; //horizontal resolution
 	unsigned int            lcd_y; //vertical resolution
 	unsigned int            lcd_width; //width of lcd in mm

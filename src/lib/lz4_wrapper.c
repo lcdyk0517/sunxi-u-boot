@@ -7,10 +7,27 @@
 #include <compiler.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
+#include <asm/unaligned.h>
 
-static u16 LZ4_readLE16(const void *src) { return le16_to_cpu(*(u16 *)src); }
-static void LZ4_copy4(void *dst, const void *src) { *(u32 *)dst = *(u32 *)src; }
-static void LZ4_copy8(void *dst, const void *src) { *(u64 *)dst = *(u64 *)src; }
+/* LZ4 matches and frame block headers are not naturally aligned. */
+static u16 LZ4_readLE16(const void *src)
+{
+	return get_unaligned_le16(src);
+}
+
+static inline void LZ4_copy4(u8 *dst, const u8 *src)
+{
+	dst[0] = src[0];
+	dst[1] = src[1];
+	dst[2] = src[2];
+	dst[3] = src[3];
+}
+
+static inline void LZ4_copy8(u8 *dst, const u8 *src)
+{
+	LZ4_copy4(dst, src);
+	LZ4_copy4(dst + 4, src + 4);
+}
 
 typedef  uint8_t BYTE;
 typedef uint16_t U16;
@@ -95,10 +112,14 @@ int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 	while (1) {
 		struct lz4_block_header b;
 
-		b.raw = le32_to_cpu(*(u32 *)in);
+		if (srcn - (in - src) < sizeof(b)) {
+			ret = -EINVAL;
+			break;
+		}
+		b.raw = get_unaligned_le32(in);
 		in += sizeof(struct lz4_block_header);
 
-		if (in - src + b.size > srcn) {
+		if (b.size > srcn - (in - src)) {
 			ret = -EINVAL;		/* input overrun */
 			break;
 		}
@@ -129,8 +150,13 @@ int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 		}
 
 		in += b.size;
-		if (has_block_checksum)
+		if (has_block_checksum) {
+			if (srcn - (in - src) < sizeof(u32)) {
+				ret = -EINVAL;
+				break;
+			}
 			in += sizeof(u32);
+		}
 	}
 
 	*dstn = out - dst;

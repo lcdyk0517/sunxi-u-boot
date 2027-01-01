@@ -498,7 +498,7 @@ int fb_save_para(unsigned int fb_id)
 	if (env_get("booti_fdt_addr") &&
 	    (!fb->cv || !fb->cv->base || !fb->cv->stride || !fb->cv->height ||
 	     hal_reserve_logo_mem((ulong)fb->cv->base,
-				  (u64)fb->cv->stride * fb->cv->height))) {
+				  ALIGN((u64)fb->cv->stride * fb->cv->height, 4096)))) {
 		printf("%s: cannot reserve boot_fb%d in kernel FDT\n", __func__, fb_id);
 		return -1;
 	}
