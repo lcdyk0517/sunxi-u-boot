@@ -51,13 +51,13 @@ void main_loop(void)
 	cli_init();
 #ifdef CONFIG_CERES_B7_SD
 	/* No eMMC fallback. Only the kernel may enable the LCD on this board. */
-	puts("dArsOS Ceres B7 SD\n");
+	puts("dArsOS Diium D40MAX SD\n");
 	if (run_command("fatload sunxi_flash 0:2 0x40080000 Image", 0) ||
 	    run_command("fatload sunxi_flash 0:2 0x44000000 board.dtb", 0) ||
 	    run_command("fatload sunxi_flash 0:2 0x44800000 bootargs.txt", 0) ||
 	    run_command("env import -t 0x44800000 ${filesize}", 0) ||
 	    !env_get("bootargs")) {
-		puts("B7 BOOT partition load failed\n");
+		puts("D40MAX BOOT partition load failed\n");
 		hang();
 	}
 	env_set("booti_fdt_addr", "0x44000000");

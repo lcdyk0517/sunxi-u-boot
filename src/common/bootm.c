@@ -373,7 +373,7 @@ int bootm_find_images(int flag, int argc, char * const argv[])
 #ifdef CONFIG_CERES_B7_SD
 		ret = ceres_b7_dram_handoff(images.ft_addr);
 		if (ret) {
-			printf("Ceres B7 DRAM handoff failed: %s\n", fdt_strerror(ret));
+			printf("D40MAX DRAM handoff failed: %s\n", fdt_strerror(ret));
 			return 1;
 		}
 #else

@@ -1,6 +1,6 @@
 if ARCH_SUNXI
 config CERES_B7_SD
-	bool "Ceres B7 removable SD boot"
+	bool "Diium D40MAX removable SD boot"
 	help
 	  Only access controller 0, with writes disabled. The OS is loaded
 	  from the BOOT partition and initializes its panel and peripherals.

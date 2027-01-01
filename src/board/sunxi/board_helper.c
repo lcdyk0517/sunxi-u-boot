@@ -102,7 +102,7 @@ int ceres_b7_dram_handoff(void *fdt)
 			diag[i] = cpu_to_fdt32(readl(0x2fc00 + 4 * i));
 		err = fdt_setprop(fdt, node, "darsos,boot0-debug", diag, sizeof(diag));
 		if (err)
-			printf("B7: Boot0 diagnostics unavailable (%d)\n", err);
+			printf("D40MAX: Boot0 diagnostics unavailable (%d)\n", err);
 	}
 	if (p[0] == 768 && p[1] == 7 && (p[30] & BIT(2)) &&
 	    p[24] == 0x07050403 && (p[7] >> 16) == 2048)
