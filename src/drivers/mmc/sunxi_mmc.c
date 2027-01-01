@@ -587,6 +587,12 @@ static int sunxi_mmc_do_send_cmd_common(struct sunxi_mmc_priv *priv,
 	unsigned int status = 0;
 	unsigned int usedma = 0;
 	unsigned int bytecnt = 0;
+#ifdef CONFIG_CERES_B7_SD
+	if (priv->mmc_no != 0 || (data && (data->flags & MMC_DATA_WRITE)) ||
+	    cmd->cmdidx == MMC_CMD_ERASE || cmd->cmdidx == MMC_CMD_WRITE_SINGLE_BLOCK ||
+	    cmd->cmdidx == MMC_CMD_WRITE_MULTIPLE_BLOCK)
+		return -1;
+#endif
 
 	if (priv->fatal_err) {
 		MMCINFO("mmc %d Found fatal err,so no send cmd\n", priv->mmc_no);
@@ -1342,6 +1348,10 @@ struct mmc *sunxi_mmc_init(int sdc_no)
 	int ret;
 	int version;
 	struct mmc *mmc = NULL;
+#ifdef CONFIG_CERES_B7_SD
+	if (sdc_no != 0)
+		return NULL;
+#endif
 
 	memset(priv, 0, sizeof(struct sunxi_mmc_priv));
 	MMCINFO("mmc driver ver %s\n", DRIVER_VER);

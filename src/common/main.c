@@ -49,6 +49,22 @@ void main_loop(void)
 #endif /* CONFIG_VERSION_VARIABLE */
 
 	cli_init();
+#ifdef CONFIG_CERES_B7_SD
+	/* No eMMC fallback. Only the kernel may enable the LCD on this board. */
+	puts("dArsOS Ceres B7 SD\n");
+	if (run_command("fatload sunxi_flash 0:2 0x40080000 Image", 0) ||
+	    run_command("fatload sunxi_flash 0:2 0x44000000 board.dtb", 0) ||
+	    run_command("fatload sunxi_flash 0:2 0x44800000 bootargs.txt", 0) ||
+	    run_command("env import -t 0x44800000 ${filesize}", 0) ||
+	    !env_get("bootargs")) {
+		puts("B7 BOOT partition load failed\n");
+		hang();
+	}
+	env_set("booti_fdt_addr", "0x44000000");
+	env_set("ramdisk_size", NULL);
+	run_command("booti 0x40080000 - 0x44000000", 0);
+	hang();
+#endif
 
 	run_preboot_environment_command();
 

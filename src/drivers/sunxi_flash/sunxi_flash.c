@@ -632,6 +632,12 @@ int sunxi_flash_init_ext(void)
 	uint32_t uboot_dragon_board_test = 0;
 	workmode     = get_boot_work_mode();
 	storage_type = get_boot_storage_type();
+#ifdef CONFIG_CERES_B7_SD
+	if (workmode != WORK_MODE_BOOT || storage_type != STORAGE_SD) {
+		puts("Ceres B7 requires SD boot\n");
+		hang();
+	}
+#endif
 
 	tick_printf("workmode = %d,storage type = %d\n", workmode, storage_type);
 

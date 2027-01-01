@@ -310,6 +310,9 @@ int use_android_image_dtb(void)
  *     1, if an image is found but corrupted, or invalid
  */
 int sunxi_update_fdt_para_for_kernel(void);
+#ifdef CONFIG_CERES_B7_SD
+int ceres_b7_dram_handoff(void *fdt);
+#endif
 
 int bootm_find_images(int flag, int argc, char * const argv[])
 {
@@ -366,8 +369,17 @@ int bootm_find_images(int flag, int argc, char * const argv[])
 	}
 
 	set_working_fdt_addr((ulong)images.ft_addr);
-	if (env_get("booti_fdt_addr"))
+	if (env_get("booti_fdt_addr")) {
+#ifdef CONFIG_CERES_B7_SD
+		ret = ceres_b7_dram_handoff(images.ft_addr);
+		if (ret) {
+			printf("Ceres B7 DRAM handoff failed: %s\n", fdt_strerror(ret));
+			return 1;
+		}
+#else
 		sunxi_update_fdt_para_for_kernel();
+#endif
+	}
 
 	/* set this env variable for  function boot_relocate_fdt.
 	     use fdt in place

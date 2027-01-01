@@ -72,6 +72,57 @@ int  __attribute__((weak)) update_bmu_info_to_kernel()
 int disp_lcd_param_update_to_kernel(void);
 int sunxi_drm_kernel_para_flush(void);
 
+#ifdef CONFIG_CERES_B7_SD
+/* Pass the live Boot0 training result without importing Android's partitions,
+ * storage, reserved regions, or panel configuration into the Linux DT.
+ */
+int ceres_b7_dram_handoff(void *fdt)
+{
+	const u32 *p = uboot_spare_head.boot_data.dram_para;
+	const char * const nodes[] = {
+		"/sunxi-dmcfreq", "/nsi-pmu@3100000", "/clk_ddr"
+	};
+	int i, err, node = fdt_path_offset(fdt, "/dram");
+	char name[16];
+
+	if (node < 0)
+		return node;
+	for (i = 0; i < 32; ++i) {
+		snprintf(name, sizeof(name), "dram_para[%02d]", i);
+		err = fdt_setprop_u32(fdt, node, name, p[i]);
+		if (err)
+			return err;
+	}
+	/* Boot0 may have left a diagnostic record in its own SRAM tail.
+	 * Never put these words in the SDRAM configuration itself. */
+	if (readl(0x2fc00) == 0x42374432) {
+		fdt32_t diag[16];
+
+		for (i = 0; i < ARRAY_SIZE(diag); i++)
+			diag[i] = cpu_to_fdt32(readl(0x2fc00 + 4 * i));
+		err = fdt_setprop(fdt, node, "darsos,boot0-debug", diag, sizeof(diag));
+		if (err)
+			printf("B7: Boot0 diagnostics unavailable (%d)\n", err);
+	}
+	if (p[0] == 768 && p[1] == 7 && (p[30] & BIT(2)) &&
+	    p[24] == 0x07050403 && (p[7] >> 16) == 2048)
+		return 0;
+
+	/* A failed training attempt reboots on the stock 576 MHz profile. */
+	for (i = 0; i < ARRAY_SIZE(nodes); ++i) {
+		node = fdt_path_offset(fdt, nodes[i]);
+		if (node == -FDT_ERR_NOTFOUND)
+			continue;
+		if (node < 0)
+			return node;
+		err = fdt_setprop_string(fdt, node, "status", "disabled");
+		if (err)
+			return err;
+	}
+	return 0;
+}
+#endif
+
 #ifdef CONFIG_SUNXI_BOOT_PARAM
 int update_fdt_dram_para_from_bootpara(void *dtb_base)
 {
