@@ -27,6 +27,11 @@ def replace(path, old, new):
 
 
 # SPL runs before U-Boot has a live control tree. Resolve the key pins at build time.
+normal, = prop("ddr-normal-mhz")
+recovery = int(setting("DRAM_CLK"))
+if normal == recovery:
+    # Single profile. Keep the standard SPL and board.dtb boot command.
+    sys.exit(0)
 cells = prop("ddr-recovery-gpios")
 pio = int(subprocess.check_output(["fdtget", "-t", "u", dtb, "/soc/pinctrl@1c20800", "phandle"]))
 if len(cells) != 12:
@@ -37,8 +42,6 @@ for i in range(0, 12, 4):
     if handle != pio or bank > 7 or pin >= 32 or polarity != 1:
         raise ValueError("Recovery keys must use active-low main PIO pins")
     pins.append(32 * bank + pin)
-normal, = prop("ddr-normal-mhz")
-recovery = int(setting("DRAM_CLK"))
 if (recovery, normal) != (552, 600) or len(set(pins)) != 3:
     raise ValueError("Invalid recovery keys or unsupported DRAM timing pair")
 boot = setting("BOOTCOMMAND")

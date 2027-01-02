@@ -43,14 +43,14 @@ static bool charge_icon(int level, u32 *page)
 	    get_unaligned_le32(bmp + 18) != 168 || get_unaligned_le32(bmp + 22) != 336 ||
 	    get_unaligned_le16(bmp + 28) != 24 || get_unaligned_le32(bmp + 30))
 		return false;
-	memset(page, 0, 720 * 720 * 4);
+	memset(page, 0, lcd_width * lcd_height * 4);
 	for (y = 0; y < 336; y++) {
 		const u8 *p = bmp + 54 + (335 - y) * 504;
 
 		for (x = 0; x < 168; x++, p += 3)
-			page[(192 + y) * 720 + 276 + x] = p[0] | p[1] << 8 | p[2] << 16;
+			page[((lcd_height - 336) / 2 + y) * lcd_width + (lcd_width - 168) / 2 + x] = p[0] | p[1] << 8 | p[2] << 16;
 	}
-	flush_cache((ulong)page, 720 * 720 * 4);
+	flush_cache((ulong)page, lcd_width * lcd_height * 4);
 	charge_flip(page);
 	return true;
 }

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+#include "sun8i-a33.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+/ {
+ model = "dArsOS GA36";
+ compatible = "darsos,ga36", "allwinner,sun8i-a33";
+};
+#include "sun8i-a33-handheld.dtsi"
+#include "a33-vga-dsi.dtsi"
+&panel_dsi {
+ u-boot,early-lcd;
+};
+
+/ {
+ chosen {
+  /delete-property/ darsos,ddr-recovery-gpios;
+  darsos,ddr-normal-mhz = <552>;
+ };
+};

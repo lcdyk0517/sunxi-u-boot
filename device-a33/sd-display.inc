@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* A33 DE1 and DSI display handoff. Paired with the square panel DT. */
+/* A33 DE1 and DSI display handoff. Panel timings and DCS pairs come from DT. */
 #include "darsos-host.inc"
 
 /*
@@ -75,22 +75,24 @@ static void darsos_reset(unsigned int bank, unsigned int pin, bool high)
 	clrsetbits_le32(data, BIT(pin), high ? BIT(pin) : 0);
 }
 
+static unsigned int lcd_width, lcd_height;
+
 static int darsos_draw_logo(u32 *fb)
 {
 	u8 *bmp = (u8 *)0x44000000;
 	int x, y;
 
-	if (env_get_hex("filesize", 0) != 1555254 || memcmp(bmp, "BM", 2) ||
-	    get_unaligned_le32(bmp + 10) != 54 || get_unaligned_le32(bmp + 18) != 720 ||
-	    get_unaligned_le32(bmp + 22) != 720 || get_unaligned_le16(bmp + 28) != 24 ||
+	if (env_get_hex("filesize", 0) != 54 + lcd_width * lcd_height * 3 || memcmp(bmp, "BM", 2) ||
+	    get_unaligned_le32(bmp + 10) != 54 || get_unaligned_le32(bmp + 18) != lcd_width ||
+	    get_unaligned_le32(bmp + 22) != lcd_height || get_unaligned_le16(bmp + 28) != 24 ||
 	    get_unaligned_le32(bmp + 30))
 		return CMD_RET_FAILURE;
-	for (y = 0; y < 720; y++) {
-		u8 *p = bmp + 54 + (719 - y) * 2160;
-		for (x = 0; x < 720; x++, p += 3)
-			fb[y * 720 + x] = p[0] | p[1] << 8 | p[2] << 16;
+	for (y = 0; y < lcd_height; y++) {
+		u8 *p = bmp + 54 + (lcd_height - 1 - y) * lcd_width * 3;
+		for (x = 0; x < lcd_width; x++, p += 3)
+			fb[y * lcd_width + x] = p[0] | p[1] << 8 | p[2] << 16;
 	}
-	flush_cache((ulong)fb, 720 * 720 * 4);
+	flush_cache((ulong)fb, lcd_width * lcd_height * 4);
 	return 0;
 }
 
@@ -134,6 +136,8 @@ static int do_darsos_dsi(struct cmd_tbl *cmdtp, int flag, int argc, char *const 
 	u32 bank, pin, gap, wait;
 	int timing, n, len, i;
 
+	if (node < 0)
+		node = fdt_node_offset_by_compatible(dt, -1, "darsos,a33-dcs-panel");
 	if (node < 0 || !fdtdec_get_bool(dt, node, "u-boot,early-lcd"))
 		return CMD_RET_FAILURE;
 	pairs = fdt_getprop(dt, node, "darsos,dcs-pairs", &n);
@@ -160,27 +164,32 @@ static int do_darsos_dsi(struct cmd_tbl *cmdtp, int flag, int argc, char *const 
 	m.vsync_end = m.vsync_start + VAL("vsync-len");
 	m.vtotal = m.vsync_end + VAL("vback-porch");
 #undef VAL
-	if (device.lanes != 4 || m.hdisplay != 720 || m.vdisplay != 720 ||
-	    m.clock != 36000 || m.htotal != 960 || m.vtotal != 772)
+	if (device.lanes != 4 || m.hdisplay < 168 || m.vdisplay < 336 ||
+	    m.hdisplay > 720 || m.vdisplay > 720 || (m.hdisplay & 3) ||
+	    m.htotal <= m.hdisplay || m.vtotal <= m.vdisplay + 11 ||
+	    (m.clock != 36000 && m.clock != 30000))
 		return CMD_RET_FAILURE;
+	lcd_width = m.hdisplay;
+	lcd_height = m.vdisplay;
 	if (darsos_draw_logo(fb))
 		return CMD_RET_FAILURE;
 
-	/* LCD parent = 297 MHz x 8/11. RGB888 over four lanes, TCON divide by 4. */
 	if (port.legacy_burst) {
-		/* 297 MHz fractional video and DE parents. The analog MIPI
-		 * PLL uses N=2, K=4, M=11 for a 216 MHz lane clock.
-		 */
-		u32 pll = BIT(31) | BIT(25) | (98 << 8);
+		/* RGB888 over four lanes. 270 MHz x 8/12 = 180 MHz,
+		 * 297 MHz x 8/11 = 216 MHz. Keep DE at 297 MHz. */
+		u32 pll = BIT(31) | (98 << 8);
+		u32 div = m.clock == 30000 ? 12 : 11;
 
+		if (m.clock == 36000)
+			pll |= BIT(25);
 		writel(pll, ccu + 0x010);
-		writel(pll, ccu + 0x048);
+		writel(pll | BIT(25), ccu + 0x048);
 		udelay(1000);
 		if (!(readl(ccu + 0x010) & readl(ccu + 0x048) & BIT(28)))
 			return CMD_RET_FAILURE;
 		writel(CCM_MIPI_PLL_CTRL_EN | CCM_MIPI_PLL_CTRL_LDO_EN |
 		       CCM_MIPI_PLL_CTRL_N(2) | CCM_MIPI_PLL_CTRL_K(4) |
-		       CCM_MIPI_PLL_CTRL_M(11), ccu + 0x040);
+		       CCM_MIPI_PLL_CTRL_M(div), ccu + 0x040);
 	} else {
 		clock_set_pll3(297000000);
 		udelay(1000);
@@ -223,7 +232,9 @@ static int do_darsos_dsi(struct cmd_tbl *cmdtp, int flag, int argc, char *const 
 
 	regmap_write(port.regs, SUN6I_DSI_CTL_REG, SUN6I_DSI_CTL_EN);
 	regmap_write(port.regs, SUN6I_DSI_BASIC_CTL0_REG,
-		     SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN);
+		     SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN |
+		     (fdtdec_get_bool(dt, node, "darsos,hs-eotp") ?
+		      SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN : 0));
 	regmap_write(port.regs, SUN6I_DSI_TRANS_START_REG, 10);
 	regmap_write(port.regs, SUN6I_DSI_TRANS_ZERO_REG, 0);
 	sun6i_dsi_inst_init(&port, &device);
